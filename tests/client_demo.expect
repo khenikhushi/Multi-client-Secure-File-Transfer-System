@@ -1,0 +1,85 @@
+#!/usr/bin/expect -f
+# Usage: expect client_demo.expect CLIENT_ID HOST PORT
+# Password is supplied through SFT_DEMO_PASSWORD.
+
+set timeout 90
+
+if {$argc != 3} {
+    puts "Usage: client_demo.expect CLIENT_ID HOST PORT"
+    exit 2
+}
+set client_id [lindex $argv 0]
+set host [lindex $argv 1]
+set port [lindex $argv 2]
+set username [format "demo_client_%02d" $client_id]
+
+if {![info exists env(SFT_DEMO_PASSWORD)]} {
+    puts "ERROR: SFT_DEMO_PASSWORD is not set."
+    exit 2
+}
+set password $env(SFT_DEMO_PASSWORD)
+
+log_user 1
+puts "=== Secure File Transfer Client $client_id ==="
+
+spawn env "PS1=sft-demo$ " SHELL=/bin/bash bash --noprofile --norc -i
+expect {
+    -re {sft-demo\$} {}
+    timeout { puts "\nERROR: Bash prompt not received."; exit 10 }
+    eof { puts "\nERROR: Bash exited."; exit 11 }
+}
+
+send -- "cd /home/priyanshu13104/Desktop/NPS/Khushi/Multi-client-Secure-File-Transfer-System\r"
+expect {
+    -re {sft-demo\$} {}
+    timeout { puts "\nERROR: cd did not finish."; exit 12 }
+}
+
+send -- "source .venv/bin/activate\r"
+expect {
+    -re {sft-demo\$} {}
+    timeout { puts "\nERROR: venv activation did not finish."; exit 13 }
+}
+
+send -- "python client.py --host $host --port $port\r"
+expect {
+    -re {sft>} {}
+    timeout { puts "\nERROR: client prompt not received. Check server/TLS."; exit 14 }
+    eof { puts "\nERROR: client exited."; exit 15 }
+}
+
+# If the account already exists, registration returns 409; continue to login.
+send -- "register $username\r"
+expect {
+    -re {Password:} {}
+    timeout { puts "\nERROR: register Password prompt not detected."; exit 16 }
+    eof { puts "\nERROR: client exited during registration."; exit 17 }
+}
+send -- "$password\r"
+expect {
+    -re {sft>} {}
+    timeout { puts "\nERROR: registration response/prompt not received."; exit 18 }
+    eof { puts "\nERROR: client exited after registration."; exit 19 }
+}
+
+send -- "login $username\r"
+expect {
+    -re {Password:} {}
+    timeout { puts "\nERROR: login Password prompt not detected."; exit 20 }
+    eof { puts "\nERROR: client exited during login."; exit 21 }
+}
+send -- "$password\r"
+expect {
+    -re {sft>} {}
+    timeout { puts "\nERROR: login response/prompt not received."; exit 22 }
+    eof { puts "\nERROR: client exited after login."; exit 23 }
+}
+
+# Replace an existing copy from an earlier demonstration.
+send -- "put --overwrite \"testing files/example.txt\"\r"
+expect {
+    -re {sft>} {}
+    timeout { puts "\nERROR: PUT did not return to sft>."; exit 24 }
+    eof { puts "\nERROR: client exited during upload."; exit 25 }
+}
+
